@@ -1324,6 +1324,9 @@ document.addEventListener('click',e=>{if(e.target.closest('#pinResetBtn'))doPinR
 editProfile=function(){show('choose')};
 const v20RenderHome=renderHome;renderHome=function(){v20RenderHome();const b=document.getElementById('profileBtn'),c=me();if(b&&c)b.innerHTML=`<img src="avatar-${c.avatar+1}.png"><span>${esc(c.name)}</span> 🔄`};
 document.addEventListener('click',e=>{if(e.target.closest('#closeParent'))show('choose')});
+/* Vocabulaire collé : accepte les retours à la ligne perdus au copier-coller */
+function splitVocabRaw(raw){return String(raw||'').replace(/\r/g,'\n').replace(/[;؛]/g,'\n').replace(/([A-Za-zÀ-ÿ0-9)'’.!?…-])\s+(?=[؀-ۿ])/g,'$1\n')}
+const v20Manual=manualLessonData;manualLessonData=function(raw){const fixed=splitVocabRaw(raw);const d=v20Manual(fixed);d.raw=raw;return d};
 
 /* Mot de passe oublié + liens reçus par email (réinitialisation, confirmation) */
 function appUrl(){return location.origin+location.pathname}
