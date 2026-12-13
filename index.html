@@ -1325,7 +1325,50 @@ editProfile=function(){show('choose')};
 const v20RenderHome=renderHome;renderHome=function(){v20RenderHome();const b=document.getElementById('profileBtn'),c=me();if(b&&c)b.innerHTML=`<img src="avatar-${c.avatar+1}.png"><span>${esc(c.name)}</span> 🔄`};
 document.addEventListener('click',e=>{if(e.target.closest('#closeParent'))show('choose')});
 
+/* Mot de passe oublié + liens reçus par email (réinitialisation, confirmation) */
+function appUrl(){return location.origin+location.pathname}
+async function sendRecovery(){
+  const email=(document.getElementById('authEmail').value||'').trim(),st=document.getElementById('authStatus');
+  if(!email){st.textContent='Écris d’abord ton email, puis appuie sur « Mot de passe oublié ».';return}
+  st.textContent='Envoi de l’email…';
+  try{
+    const r=await fetch(`${SUPABASE_URL}/auth/v1/recover?redirect_to=${encodeURIComponent(appUrl())}`,{method:'POST',headers:{apikey:SUPABASE_KEY,'Content-Type':'application/json'},body:JSON.stringify({email})});
+    if(r.status===429){st.textContent='⚠️ Trop de demandes. Attends une heure puis réessaie.';return}
+    if(!r.ok){const j=await r.json().catch(()=>({}));st.textContent='⚠️ '+(j.msg||j.error_description||'Envoi impossible');return}
+    st.textContent='📧 Si ce compte existe, un email vient de partir. Ouvre-le sur cet appareil et touche le lien (pense aux spams).';
+  }catch(e){st.textContent='⚠️ Pas de connexion internet.'}
+}
+function showNewPasswordForm(){
+  document.getElementById('sheet').innerHTML=`<div class="kicker">NOUVEAU MOT DE PASSE</div><h2>Choisis ton nouveau mot de passe</h2><div class="field"><label>Nouveau mot de passe (6 caractères minimum)</label><input id="newPwd" type="password" autocomplete="new-password"></div><div class="field"><label>Répète-le</label><input id="newPwd2" type="password" autocomplete="new-password"></div><div id="newPwdStatus" class="mini" style="min-height:16px;margin-bottom:8px"></div><button class="primary" id="newPwdBtn" style="width:100%">Enregistrer</button>`;
+  document.getElementById('modal').classList.add('open');
+}
+async function saveNewPassword(){
+  const a=document.getElementById('newPwd').value,b=document.getElementById('newPwd2').value,st=document.getElementById('newPwdStatus'),s=getSession();
+  if(a.length<6){st.textContent='6 caractères minimum.';return}if(a!==b){st.textContent='Les deux mots de passe sont différents.';return}
+  if(!s){st.textContent='Lien expiré : redemande un email.';return}
+  st.textContent='Enregistrement…';
+  try{const r=await fetch(`${SUPABASE_URL}/auth/v1/user`,{method:'PUT',headers:{apikey:SUPABASE_KEY,Authorization:'Bearer '+s.access_token,'Content-Type':'application/json'},body:JSON.stringify({password:a})});
+    if(!r.ok){const j=await r.json().catch(()=>({}));st.textContent='⚠️ '+(j.msg||j.error_description||'Impossible de changer le mot de passe');return}
+  }catch(e){st.textContent='⚠️ Pas de connexion internet.';return}
+  closeModal();toast('🔐 Mot de passe changé');
+}
+async function handleAuthLink(){
+  const h=new URLSearchParams((location.hash||'').replace(/^#/,''));
+  if(!h.get('access_token')&&!h.get('error_description'))return false;
+  history.replaceState(null,'',appUrl());
+  const st=document.getElementById('authStatus');
+  if(h.get('error_description')){if(st)st.textContent='⚠️ Ce lien a expiré ou a déjà servi. Redemande un email avec « Mot de passe oublié ».';return false}
+  let user=null;try{const r=await fetch(`${SUPABASE_URL}/auth/v1/user`,{headers:{apikey:SUPABASE_KEY,Authorization:'Bearer '+h.get('access_token')}});if(r.ok)user=await r.json()}catch(e){}
+  if(!user||!user.id){if(st)st.textContent='⚠️ Lien invalide. Redemande un email.';return false}
+  setSession({access_token:h.get('access_token'),refresh_token:h.get('refresh_token'),user_id:user.id,email:user.email||'',expires_at:Date.now()+(+h.get('expires_in')||3600)*1000});
+  document.getElementById('auth').classList.remove('active');document.body.classList.remove('pre-auth');show('welcome');initSync();
+  if(h.get('type')==='recovery')showNewPasswordForm();else toast('✅ Compte confirmé');
+  return true;
+}
+(function(){const row=document.querySelector('#auth .card .row');if(row&&!document.getElementById('forgotBtn'))row.insertAdjacentHTML('afterend','<button class="ghost" id="forgotBtn" style="width:100%;margin-top:10px">🔑 Mot de passe oublié ?</button>')})();
+document.addEventListener('click',e=>{if(e.target.closest('#forgotBtn'))sendRecovery();if(e.target.closest('#newPwdBtn'))saveNewPassword()});
+
 installManualWorkflow();setInitialDate();
 document.body.classList.add('pre-auth');
-ensureSession().then(s=>{if(s){document.getElementById('auth').classList.remove('active');document.body.classList.remove('pre-auth');show('welcome');initSync()}});
+handleAuthLink().then(done=>{if(done)return;ensureSession().then(s=>{if(s){document.getElementById('auth').classList.remove('active');document.body.classList.remove('pre-auth');show('welcome');initSync()}})});
 </script><script>if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js").catch(()=>{});</script></body></html>
