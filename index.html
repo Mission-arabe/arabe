@@ -1293,6 +1293,33 @@ document.addEventListener('click',e=>{
   if((b=t.closest('[data-verdict]'))){setVerdict(+b.dataset.vc,b.dataset.vt,b.dataset.va,b.dataset.verdict);return}
   if(t.closest('[data-dictee]')){startDictee();return}
 });
+/* PIN oublié : réinitialisation avec le mot de passe du compte */
+openParent=function(){
+  const pin=prompt('🔐 PIN parent\n\nPIN oublié ? Laisse vide et valide.');
+  if(pin===null)return;
+  if(pin.trim()===''){openPinReset();return}
+  if(String(pin).trim()===String(state.pin||'1234')){renderParent();show('parent')}
+  else toast('PIN incorrect — laisse vide pour le réinitialiser');
+};
+function openPinReset(){
+  const s=getSession();
+  document.getElementById('sheet').innerHTML=`<div class="sectionhead"><div><div class="kicker">PIN OUBLIÉ</div><h2>Nouveau PIN parent</h2></div><button class="ghost" data-modal-close>Fermer</button></div><p class="mini">Pour prouver que tu es le parent, entre le mot de passe du compte <b>${esc(s?.email||'')}</b> (celui utilisé pour se connecter à l’app).</p><div class="field"><label>Mot de passe du compte</label><input id="resetPwd" type="password" autocomplete="current-password"></div><div class="field"><label>Nouveau PIN (4 à 6 chiffres)</label><input id="resetPin" type="password" inputmode="numeric"></div><div id="resetStatus" class="mini" style="min-height:16px;margin-bottom:8px"></div><button class="primary" id="pinResetBtn" style="width:100%">Changer le PIN</button>`;
+  document.getElementById('modal').classList.add('open');
+}
+async function doPinReset(){
+  const st=document.getElementById('resetStatus'),pwd=document.getElementById('resetPwd').value,np=document.getElementById('resetPin').value.trim(),s=getSession();
+  if(!/^\d{4,6}$/.test(np)){st.textContent='Le PIN doit faire 4 à 6 chiffres.';return}
+  if(!s?.email||!pwd){st.textContent='Entre le mot de passe du compte.';return}
+  st.textContent='Vérification…';
+  try{
+    const r=await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`,{method:'POST',headers:{apikey:SUPABASE_KEY,'Content-Type':'application/json'},body:JSON.stringify({email:s.email,password:pwd})});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok){st.textContent='⚠️ Mot de passe incorrect.';return}
+    setSession(toSession(j,s.email));
+  }catch(e){st.textContent='⚠️ Pas de connexion internet — réessaie plus tard.';return}
+  state.pin=np;state.pinAt=Date.now();save();closeModal();renderParent();show('parent');toast('🔐 Nouveau PIN enregistré');
+}
+document.addEventListener('click',e=>{if(e.target.closest('#pinResetBtn'))doPinReset()});
 
 installManualWorkflow();setInitialDate();
 document.body.classList.add('pre-auth');
